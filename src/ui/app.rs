@@ -550,9 +550,14 @@ impl App {
             self.pointer_moved = Instant::now();
         }
         let playing = self.player.as_ref().is_some_and(Player::is_playing);
-        let idle = self.pointer_moved.elapsed() >= CURSOR_HIDE_AFTER;
+        let since_moved = self.pointer_moved.elapsed();
+        let idle = since_moved >= CURSOR_HIDE_AFTER;
+        if !idle {
+            // Nothing else repaints while paused; wake up to start the fade.
+            ui.ctx().request_repaint_after(CURSOR_HIDE_AFTER - since_moved);
+        }
         let over_controls = ui.rect_contains_pointer(controls_rect(rect));
-        let show_controls = !playing || !idle || over_controls || self.scrub.is_some();
+        let show_controls = !idle || over_controls || self.scrub.is_some();
         let controls_fade = ui.ctx().animate_bool_with_time(
             egui::Id::unique("controls_fade"),
             show_controls,
@@ -746,6 +751,10 @@ impl eframe::App for App {
         storage.set_string("volume", self.volume.to_string());
         storage.set_string("mixer", if self.show_mixer { "1" } else { "0" }.into());
         storage.set_string("strip", if self.show_strip { "1" } else { "0" }.into());
+        // eframe still *loads* "window" with `persist_window: false`, so a
+        // stale entry (e.g. fullscreen) would be restored forever. Blank it so
+        // it fails to parse and the default geometry is used.
+        storage.set_string("window", String::new());
     }
 }
 
