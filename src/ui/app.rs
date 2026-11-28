@@ -549,7 +549,6 @@ impl App {
         if moved {
             self.pointer_moved = Instant::now();
         }
-        let playing = self.player.as_ref().is_some_and(Player::is_playing);
         let since_moved = self.pointer_moved.elapsed();
         let idle = since_moved >= CURSOR_HIDE_AFTER;
         if !idle {
@@ -694,8 +693,8 @@ impl App {
         // pointer hit-testing over the video area.
         self.controls_overlay(ui, rect, controls_fade);
 
-        // Hide the pointer over the picture while playing and idle.
-        if playing && response.hovered() && idle {
+        // Hide the pointer over the picture along with the controls.
+        if self.player.is_some() && response.hovered() && idle {
             ui.ctx().set_cursor_icon(egui::CursorIcon::None);
         }
     }
