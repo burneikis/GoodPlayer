@@ -553,7 +553,8 @@ impl App {
         let idle = since_moved >= CURSOR_HIDE_AFTER;
         if !idle {
             // Nothing else repaints while paused; wake up to start the fade.
-            ui.ctx().request_repaint_after(CURSOR_HIDE_AFTER - since_moved);
+            ui.ctx()
+                .request_repaint_after(CURSOR_HIDE_AFTER - since_moved);
         }
         let over_controls = ui.rect_contains_pointer(controls_rect(rect));
         let show_controls = !idle || over_controls || self.scrub.is_some();

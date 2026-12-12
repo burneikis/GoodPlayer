@@ -9,6 +9,7 @@ use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 use goodplayer::engine::{AudioOutput, Player};
+use goodplayer::media::audio::AudioWorker;
 use goodplayer::media::{MediaInfo, VideoFrame};
 
 const FPS: u32 = 30;
@@ -234,5 +235,60 @@ fn video_catches_up_after_the_ui_stalls() {
     assert!(
         t - shown < 0.15,
         "picture {shown:.3}s is behind the clock {t:.3}s"
+    );
+}
+
+/// Decode every audio track from the start, as the mixer would receive it
+/// (interleaved stereo at the silent output's 48 kHz).
+fn decode_audio(seconds: f64) -> Vec<Vec<f32>> {
+    let info = MediaInfo::probe(fixture()).unwrap();
+    let output = AudioOutput::silent();
+    let rate = f64::from(output.rate());
+    let want = (seconds * rate) as usize * 2;
+    let (producers, mut consumers): (Vec<_>, Vec<_>) = info
+        .audio
+        .iter()
+        .map(|_| rtrb::RingBuffer::<f32>::new(1 << 16))
+        .unzip();
+    let worker = AudioWorker::spawn(&info, producers, output.handle()).unwrap();
+    worker.seek(0.0, output.request_flush());
+    let mut tracks = vec![Vec::with_capacity(want); consumers.len()];
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while tracks.iter().any(|t| t.len() < want) {
+        assert!(Instant::now() < deadline, "audio stalled");
+        for (c, t) in consumers.iter_mut().zip(&mut tracks) {
+            let chunk = c.read_chunk(c.slots()).unwrap();
+            let (a, b) = chunk.as_slices();
+            t.extend(a.iter().chain(b));
+            chunk.commit_all();
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    tracks.iter_mut().for_each(|t| t.truncate(want));
+    tracks
+}
+
+#[test]
+fn resampled_audio_keeps_pace_without_gaps() {
+    // Track 2 is a 660 Hz sine at 44.1 kHz, upsampled to 48 kHz. Every
+    // sample the resampler produces must come out: holding some back makes
+    // the sound fall behind the picture, patched over with silence.
+    let seconds = 9.0;
+    let tracks = decode_audio(seconds);
+    let left: Vec<f32> = tracks[1].iter().step_by(2).copied().collect();
+    let longest_silence = left
+        .split(|s| s.abs() > 1e-4)
+        .map(<[f32]>::len)
+        .max()
+        .unwrap_or(0);
+    assert!(longest_silence < 10, "{longest_silence} silent samples");
+    let crossings = left
+        .windows(2)
+        .filter(|w| (w[0] < 0.0) != (w[1] < 0.0))
+        .count() as f64;
+    let expected = 2.0 * 660.0 * seconds;
+    assert!(
+        (crossings - expected).abs() < 10.0,
+        "{crossings} zero crossings in {seconds}s, expected {expected}"
     );
 }

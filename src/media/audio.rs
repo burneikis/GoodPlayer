@@ -274,7 +274,20 @@ impl Decoder {
             t.resampler = Some((key, ctx));
         }
         let (_, resampler) = t.resampler.as_mut().expect("resampler just set");
-        let mut out = ffmpeg::frame::Audio::empty();
+        // Size the output for everything this call can produce. Left empty,
+        // ffmpeg-next allocates only `frame.samples()` outputs, so upsampling
+        // (44.1 -> 48 kHz) leaves the surplus buffered inside swr: the sound
+        // falls further behind its timestamps every frame, and the alignment
+        // below papers over it with bursts of silence.
+        // SAFETY: the context is valid and owned by `resampler`.
+        let room = unsafe {
+            ffmpeg::ffi::swr_get_out_samples(resampler.as_mut_ptr(), frame.samples() as i32)
+        };
+        let mut out = ffmpeg::frame::Audio::new(
+            ffmpeg::format::Sample::F32(ffmpeg::format::sample::Type::Packed),
+            usize::try_from(room).unwrap_or(0).max(frame.samples()),
+            ffmpeg::ChannelLayout::STEREO,
+        );
         resampler.run(frame, &mut out)?;
 
         let frames = out.samples();
