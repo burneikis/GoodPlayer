@@ -17,7 +17,7 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
-  BTBN: https://github.com/BtbN/FFmpeg-Builds/releases/download/latest
+  BTBN: https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/latest
 
 jobs:
   linux:
@@ -33,7 +33,7 @@ jobs:
       - name: FFmpeg
         run: |
           mkdir -p "$RUNNER_TEMP/ffmpeg"
-          curl -sL "$BTBN/ffmpeg-n9.0-latest-linux64-lgpl-shared-9.0.tar.xz" | tar xJ -C "$RUNNER_TEMP/ffmpeg" --strip-components=1
+          curl -fsSL "$BTBN/ffmpeg-n9.1-latest-linux64-lgpl-shared-9.1.tar.xz" | tar xJ -C "$RUNNER_TEMP/ffmpeg" --strip-components=1
           echo "FFMPEG_DIR=$RUNNER_TEMP/ffmpeg" >> "$GITHUB_ENV"
       - name: Build
         env:
@@ -68,9 +68,9 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: FFmpeg
         run: |
-          curl -sL -o ffmpeg.zip "$BTBN/ffmpeg-n9.0-latest-win64-lgpl-shared-9.0.zip"
+          curl -fsSL -o ffmpeg.zip "$BTBN/ffmpeg-n9.1-latest-win64-lgpl-shared-9.1.zip"
           7z x -y ffmpeg.zip > /dev/null
-          echo "FFMPEG_DIR=$(cygpath -w "$PWD/ffmpeg-n9.0-latest-win64-lgpl-shared-9.0")" >> "$GITHUB_ENV"
+          echo "FFMPEG_DIR=$(cygpath -w "$PWD/ffmpeg-n9.1-latest-win64-lgpl-shared-9.1")" >> "$GITHUB_ENV"
           echo "LIBCLANG_PATH=C:\\Program Files\\LLVM\\bin" >> "$GITHUB_ENV"
       - name: Build
         run: cargo build --release --locked
@@ -82,7 +82,7 @@ jobs:
             mkdir -p "$dir"
             cp "target/release/$id.exe" README.md LICENSE "$dir/"
             for lib in avcodec avformat avutil swresample swscale; do
-              cp ffmpeg-n9.0-latest-win64-lgpl-shared-9.0/bin/$lib-*.dll "$dir/"
+              cp ffmpeg-n9.1-latest-win64-lgpl-shared-9.1/bin/$lib-*.dll "$dir/"
             done
             (cd dist && 7z a "$name.zip" "$name" > /dev/null)
           done
